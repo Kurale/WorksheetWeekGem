@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Генератор математических листов</title>
+    <style>
+        /* БАЗОВЫЕ СТИЛИ И ИНТЕРФЕЙС */
+        :root {
+            --cell-size: 20px; /* Размер клетки */
+            --grid-color: #d1d5db;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f3f4f6;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 20px;
+        }
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            min-width: 280px;
+            position: sticky;
+            top: 20px;
+        }
+        button {
+            padding: 10px 15px;
+            font-size: 16px;
+            cursor: pointer;
+            border: 1px solid #ccc;
+            background: #fff;
+            border-radius: 4px;
+            transition: 0.2s;
+            width: 100%;
+            text-align: center;
+        }
+        button:hover { background: #e5e7eb; }
+        .btn-primary { background: #3b82f6; color: white; border-color: #2563eb; }
+        .btn-primary:hover { background: #2563eb; }
+
+        /* Стили для панели генераторов */
+        .generator-panel {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 12px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .generator-panel-title {
+            font-weight: bold;
+            font-size: 14px;
+            color: #475569;
+            margin-bottom: 4px;
+        }
+        .generator-options {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .generator-option {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .generator-option input[type="checkbox"] {
+            cursor: pointer;
+            width: 16px;
+            height: 16px;
+        }
+        .generator-option:hover {
+            color: #2563eb;
+        }
+
+        /* Стили для селектора количества примеров */
+        .examples-count-control {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 14px;
+            color: #475569;
+        }
+        .examples-count-control select {
+            padding: 8px 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 14px;
+            cursor: pointer;
+            background: white;
+            width: 100%;
+        }
+
+        /* СТИЛИ ЛИСТА А4 */
+        .page {
+            width: 210mm;
+            min-height: 297mm;
+            background: white;
+            box-shadow: 0 0 10px rgba(0,0,0,0.2);
+            padding: 10mm;
+            box-sizing: border-box;
+            position: relative;
+        }
+        
+        .worksheet-grid {
+            display: grid;
+            grid-template-rows: repeat(6, 1fr);
+            border: 2px solid #333;
+            height: 100%;
+        }
+
+        .day-row {
+            display: grid;
+            grid-template-columns: 40px repeat(3, 1fr);
+            border-bottom: 2px solid #333;
+        }
+        .day-row:last-child { border-bottom: none; }
+
+        .day-label {
+            writing-mode: vertical-rl;
+            transform: scale(-1); /* Разворот текста */
+            text-align: center;
+            font-weight: bold;
+            font-size: 18px;
+            background: #e5e7eb;
+            border-right: 2px solid #333;
+            padding: 10px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            letter-spacing: 2px;
+            color: #4b5563;
+        }
+
+        .task-cell {
+            border-right: 1px solid #9ca3af;
+            position: relative;
+            /* Фон в клетку */
+            background-image:
+                linear-gradient(to right, var(--grid-color) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-color) 1px, transparent 1px);
+            background-size: var(--cell-size) var(--cell-size);
+            padding: 6px;
+            font-family: 'Courier New', Courier, monospace; /* Моноширинный шрифт для математики */
+            font-size: 16px;
+            font-weight: bold;
+            overflow: hidden;
+            text-align: left;
+        }
+        .task-cell:last-child { border-right: none; }
+
+        /* Номер задания в кружочке */
+        .task-number {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #fff;
+            border: 1px solid #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-family: sans-serif;
+            z-index: 2;
+        }
+
+        /* Специфичные стили для заданий */
+        .math-column {
+            display: inline-block;
+            text-align: right;
+            line-height: 1.1;
+            margin: 2px 6px;
+            margin-bottom: 25px;
+            letter-spacing: 5px; /* Ширина под клетку */
+            vertical-align: top;
+        }
+        .math-column .line {
+            border-bottom: 2px solid #000;
+            margin-bottom: 2px;
+        }
+        .math-column .operator { float: left; margin-right: 5px; }
+
+        /* Стили для уравнений */
+        .equation-item {
+            display: block;
+            margin-bottom: 20px;
+            padding: 2px 0;
+        }
+        .equation-item:last-child {
+            margin-bottom: 0;
+        }
+
+        /* Стили для составных выражений */
+        .compound-expression {
+            display: inline-block;
+            margin: 4px 6px;
+            vertical-align: top;
+            white-space: nowrap; /* Предотвращает перенос знаков */
+        }
+
+        .comparison-row { margin-bottom: 15px; }
+
+        /* Контейнер для визуальных задач (геометрия, время) */
+        .visual-tasks-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: left;
+            align-items: left;
+            gap: 5px;
+            width: 100%;
+        }
+
+        .box {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #333;
+            vertical-align: middle;
+            background: white;
+            text-align: center;
+            line-height: 20px;
+            margin: 0 4px;
+            font-size: 14px;
+        }
+
+        /* Стили для ответов (по умолчанию скрыты) */
+        .answer-text {
+            color: #ef4444;
+            display: none;
+            font-style: italic;
+        }
+        body.show-answers .answer-text { display: inline; }
+        body.show-answers .box::after { content: attr(data-answer); color: #ef4444; }
+
+        /* СТИЛИ ДЛЯ ПЕЧАТИ */
+        @media print {
+            body { background: white; padding: 0; margin: 0; }
+            .controls { display: none; } /* Прячем интерфейс */
+            .page { 
+                box-shadow: none; 
+                width: 100%; 
+                height: 100vh;
+                padding: 5mm;
+            }
+            .task-cell {
+                background-image: 
+                    linear-gradient(to right, #e0e0e0 1px, transparent 1px),
+                    linear-gradient(to bottom, #e0e0e0 1px, transparent 1px);
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .day-label { background: #f0f0f0; -webkit-print-color-adjust: exact; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls no-print">
+        <button class="btn-primary" onclick="renderWorksheet()">Сгенерировать новый лист</button>
+        <button onclick="window.print()">Печать (A4)</button>
+        <button onclick="toggleAnswers()" id="btnAnswers">Показать ответы</button>
+        <button onclick="exportJSON()">Скачать JSON</button>
+
+        <div class="examples-count-control">
+            <label for="examplesCount">Примеров в ячейке:</label>
+            <select id="examplesCount" onchange="renderWorksheet()">
+                <option value="1">1</option>
+                <option value="2" selected>2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+            </select>
+        </div>
+
+        <div class="generator-panel">
+            <div class="generator-panel-title">Типы заданий:</div>
+            <div class="generator-options">
+                <label class="generator-option">
+                    <input type="checkbox" id="gen_column_math" checked>
+                    <span>Сложение/вычитание</span>
+                </label>
+                <label class="generator-option">
+                    <input type="checkbox" id="gen_comparison" checked>
+                    <span>Сравнение</span>
+                </label>
+                <label class="generator-option">
+                    <input type="checkbox" id="gen_equation" checked>
+                    <span>Уравнения</span>
+                </label>
+                <label class="generator-option">
+                    <input type="checkbox" id="gen_word_problem" checked>
+                    <span>Текстовые задачи</span>
+                </label>
+                <label class="generator-option">
+                    <input type="checkbox" id="gen_fraction" checked>
+                    <span>Дроби</span>
+                </label>
+                <label class="generator-option">
+                    <input type="checkbox" id="gen_compound" checked>
+                    <span>Составные выражения</span>
+                </label>
+                <label class="generator-option">
+                    <input type="checkbox" id="gen_mental_math" checked>
+                    <span>Устное умножение/деление</span>
+                </label>
+                <label class="generator-option">
+                    <input type="checkbox" id="gen_geometry" checked>
+                    <span>Геометрия (периметр/площадь)</span>
+                </label>
+                <label class="generator-option">
+                    <input type="checkbox" id="gen_time" checked>
+                    <span>Время (часы)</span>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <div class="page" id="printableArea">
+        <div class="worksheet-grid" id="grid">
+            </div>
+    </div>
+
+    <script>
+        // --- 1. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ---
+
+        // Генерация случайного числа в диапазоне
+        function getRandomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        // Выбор случайного элемента из массива
+        function getRandomElement(arr) {
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        // Форматирование числа с ведущим нулём (для времени)
+        function pad2(n) {
+            return n.toString().padStart(2, '0');
+        }
+
+        // Отрисовка фигуры из клеток для геометрических задач
+        function geometrySvg(cells, scale = 5/6) {
+            const cellSize = 20;
+            const scaledSize = cellSize * scale;
+            const xs = cells.map(c => c[0]);
+            const ys = cells.map(c => c[1]);
+            const minX = Math.min(...xs);
+            const maxX = Math.max(...xs);
+            const minY = Math.min(...ys);
+            const maxY = Math.max(...ys);
+            const width = (maxX - minX + 1) * scaledSize;
+            const height = (maxY - minY + 1) * scaledSize;
+
+            let rects = '';
+            for (const [x, y] of cells) {
+                const rx = (x - minX) * scaledSize;
+                const ry = (y - minY) * scaledSize;
+                rects += `<rect x="${rx}" y="${ry}" width="${scaledSize}" height="${scaledSize}" fill="none" stroke="#333" stroke-width="${1.5 * scale}"/>`;
+            }
+
+            return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${rects}</svg>`;
+        }
+
+        // --- 2. ГЕНЕРАТОРЫ ЗАДАНИЙ ---
+        // Каждая функция возвращает объект { type, html, answer }
+
+        // Вспомогательная функция для генерации чисел 3 класса
+        function getGrade3Number() {
+            // 60% - двузначные числа (10-99)
+            // 40% - трёхзначные круглые (100, 200, ..., 900)
+            if (Math.random() < 0.6) {
+                return getRandomInt(10, 99);
+            } else {
+                return getRandomInt(1, 9) * 100; // 100, 200, ..., 900
+            }
+        }
+
+        // Вспомогательная функция для безопасного умножения (до 1000)
+        function safeMultiply(a, maxB = 10) {
+            // Подбираем b так, чтобы a * b <= 1000
+            const maxPossibleB = Math.min(Math.floor(1000 / a), maxB);
+            return maxPossibleB >= 2 ? getRandomInt(2, maxPossibleB) : getRandomInt(2, 10);
+        }
+
+        // А. Сложение и вычитание столбиком (адаптировано для 3 класса)
+        function generateColumnMath() {
+            const isAddition = Math.random() > 0.5;
+            let num1 = getGrade3Number();
+            let num2 = getGrade3Number();
+
+            // Для сложения убеждаемся, что сумма <= 1000
+            if (isAddition && num1 + num2 > 1000) {
+                // Если сумма больше 1000, уменьшаем одно из чисел
+                if (num1 >= 100) {
+                    num1 = getRandomInt(10, 99);
+                }
+                if (num1 + num2 > 1000) {
+                    num2 = getRandomInt(10, Math.min(99, 1000 - num1));
+                }
+            }
+
+            // Для вычитания убеждаемся, что num1 >= num2
+            if (!isAddition && num1 < num2) {
+                [num1, num2] = [num2, num1];
+            }
+
+            let answer = isAddition ? num1 + num2 : num1 - num2;
+            let operator = isAddition ? '+' : '-';
+
+            const html = `
+                <div class="math-column">
+                    <div>${num1}</div>
+                    <div class="line"><span class="operator">${operator}</span>${num2}</div>
+                    <div class="answer-text">${answer}</div>
+                </div>
+            `;
+            return { type: 'column_math', html, answer };
+        }
+
+        // C. Сравнение выражений или величин (адаптировано для 3 класса)
+        function generateComparison() {
+            const types = ['math', 'units'];
+            const type = getRandomElement(types);
+            let html = '';
+            let answer = '';
+
+            if (type === 'math') {
+                let a = getGrade3Number(), b = getRandomInt(2, 9);
+                let c = getGrade3Number(), d = getRandomInt(2, 9);
+                // Проверяем, что суммы не превышают 1000
+                if (a + b > 1000) {
+                    a = getRandomInt(10, 99);
+                }
+                if (c + d > 1000) {
+                    c = getRandomInt(10, 99);
+                }
+                let val1 = a + b, val2 = c + d;
+                answer = val1 > val2 ? '>' : (val1 < val2 ? '<' : '=');
+                html = `<div class="comparison-row">${a} + ${b} <div class="box" data-answer="${answer}"></div> ${c} + ${d}</div>`;
+            } else {
+                // Без миллиметров - только см, дм, м
+                const units = [{u: 'см', v: 1}, {u: 'дм', v: 10}, {u: 'м', v: 100}];
+                let u1 = getRandomElement(units), u2 = getRandomElement(units);
+                let val1 = getRandomInt(1, 50), val2 = getRandomInt(1, 50);
+                let abs1 = val1 * u1.v, abs2 = val2 * u2.v;
+                answer = abs1 > abs2 ? '>' : (abs1 < abs2 ? '<' : '=');
+                html = `<div class="comparison-row">${val1} ${u1.u} <div class="box" data-answer="${answer}"></div> ${val2} ${u2.u}</div>`;
+            }
+
+            return { type: 'comparison', html, answer };
+        }
+
+        // G. Простые уравнения (адаптировано для 3 класса)
+        function generateEquation() {
+            const operators = ['+', '-', '×', ':'];
+            const op = getRandomElement(operators);
+            let equation, answer, result;
+
+            if (op === '+') {
+                answer = getRandomInt(10, 100);
+                let known = getRandomInt(10, 100);
+                result = answer + known;
+                equation = `y + ${known} = ${result}`;
+            } else if (op === ':') {
+                answer = getRandomInt(2, 10);
+                let known = getRandomInt(2, 10);
+                result = answer * known;
+                equation = `${result} : y = ${known}`;
+            } else if (op === '×') {
+                answer = getRandomInt(2, 10);
+                let known = getRandomInt(2, 10);
+                result = answer * known;
+                equation = `y × ${known} = ${result}`;
+            } else {
+                // Вычитание
+                answer = getRandomInt(10, 100);
+                let known = getRandomInt(10, 100);
+                result = answer + known;
+                equation = `${result} - y = ${known}`;
+            }
+
+            const html = `
+                <div class="equation-item" style="margin-bottom: 10px;">
+                    <div>${equation}</div>
+                    <div>y = <span class="answer-text">${answer}</span></div>
+                </div>
+            `;
+            return { type: 'equation', html, answer };
+        }
+
+        // H. Текстовые задачи по шаблонам
+        function generateWordProblem() {
+            // 50% шанс на первый шаблон, 50% на второй
+            if (Math.random() > 0.5) {
+                // Шаблон 1: "Сумму A и B уменьшить в k раз"
+                const k = getRandomElement([2, 3, 4, 5]);
+                const maxBase = 50; // difficulty не используется, берём среднее значение
+                const base = getRandomInt(5, maxBase);
+                const sum = base * k;
+                const A = getRandomInt(10, sum - 10);
+                const B = sum - A;
+                const answer = sum / k;
+
+                const html = `
+                    <div style="font-size: 14px; font-family: sans-serif; background: rgba(255,255,255,0.8); padding: 5px; border-radius: 4px;">
+                        Сумму ${A} и ${B} уменьшить в ${k} раз.
+                        <br><br>
+                        <span class="answer-text">Ответ: ${answer}</span>
+                    </div>
+                `;
+                return { type: 'word_problem', html, answer };
+            }
+            // Шаблон 2: "Из произведения A и B вычесть частное C и D"
+            const A = getRandomInt(4, 20);
+            const B = getRandomInt(4, 20);
+            const D = getRandomElement([2, 3, 4, 5]);
+            const q = getRandomInt(2, 6);
+            const C = D * q;
+            const answer = A * B - C / D;
+
+            const html = `
+                <div style="font-size: 14px; font-family: sans-serif; background: rgba(255,255,255,0.8); padding: 5px; border-radius: 4px;">
+                    Из произведения ${A} и ${B} вычесть частное ${C} и ${D}.
+                    <br><br>
+                    <span class="answer-text">Ответ: ${answer}</span>
+                </div>
+            `;
+            return { type: 'word_problem', html, answer };
+        }
+
+        // F. Дроби (SVG круговая диаграмма)
+        function generateFraction() {
+            const parts = getRandomElement([3, 4, 5, 6, 8, 7, 12]);
+            const filled = getRandomInt(1, parts - 1);
+            
+            // Рисуем SVG диаграмму
+            let slices = '';
+            const angle = 360 / parts;
+            for(let i=0; i<parts; i++) {
+                const isFilled = i < filled;
+                const fill = isFilled ? '#f472b6' : '#fff'; // Розовый цвет как на референсе
+                // Математика для отрисовки сегментов SVG (упрощенная)
+                slices += `<circle r="25" cx="50" cy="50" fill="none" stroke="${fill}" stroke-width="50" stroke-dasharray="${(angle/360)*157} 157" transform="rotate(${i*angle - 90} 50 50)" />`;
+                slices += `<line x1="50" y1="50" x2="50" y2="0" stroke="#333" stroke-width="1" transform="rotate(${i*angle} 50 50)" />`;
+            }
+
+            const html = `
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <svg width="60" height="60" viewBox="0 0 100 100" style="border-radius: 50%; border: 2px solid #333; background: white;">
+                        ${slices}
+                    </svg>
+                    <div style="display: flex; flex-direction: column; text-align: center; width: 30px;">
+                        <span class="answer-text" style="border-bottom: 2px solid #333">${filled}</span>
+                        <span class="answer-text">${parts}</span>
+                        <div style="border-bottom: 2px solid #333; width: 100%; height: 15px;" class="no-print-answer"></div>
+                    </div>
+                </div>
+            `;
+            return { type: 'fraction', html, answer: `${filled}/${parts}` };
+        }
+
+        // NEW: Составные выражения (24 х 3 + 300 =, 492 - 46 х 2 =, 900 - 800 : 4 =)
+        function generateCompoundExpression() {
+            // Типы составных выражений для 3 класса
+            const types = [
+                // 1. Умножение + сложение/вычитание: a × b + c, a × b - c
+                () => {
+                    const a = getRandomInt(10, 50);
+                    const b = safeMultiply(a, 9);
+                    const c = getGrade3Number();
+                    // Проверяем, что результат не превышает 1000
+                    const tempAnswer = a * b;
+                    if (tempAnswer + c > 1000) {
+                        // Если превышает, уменьшаем c
+                        const maxC = 1000 - tempAnswer;
+                        c = getRandomInt(10, Math.min(maxC, 100));
+                    }
+                    const isAddition = Math.random() > 0.5;
+                    const answer = isAddition ? (tempAnswer + c) : (tempAnswer - c);
+                    const expr = `${a} × ${b} ${isAddition ? '+' : '-'} ${c}`;
+                    return { expr, answer };
+                },
+                // 2. Вычитание - умножение/деление: a - b × c, a - b : c
+                () => {
+                    // a должно быть круглым трёхзначным (200-900)
+                    const a = getRandomInt(2, 9) * 100;
+                    const b = getRandomInt(10, 50);
+                    const c = getRandomInt(2, 9);
+                    const isMultiply = Math.random() > 0.5;
+                    // Убеждаемся, что результат деления - целое число
+                    if (isMultiply) {
+                        const bc = b * c;
+                        const answer = a - bc;
+                        // Убеждаемся, что результат положительный
+                        if (answer <= 0) {
+                            // Если отрицательный, берём меньшее b*c
+                            const newC = Math.floor((a - 10) / b);
+                            const newAnswer = a - b * newC;
+                            const expr = `${a} - ${b} × ${newC}`;
+                            return { expr, answer: newAnswer };
+                        }
+                        const expr = `${a} - ${b} × ${c}`;
+                        return { expr, answer };
+                    } else {
+                        const bVal = b * c; // чтобы делилось нацело
+                        const answer = a - bVal;
+                        // Убеждаемся, что результат положительный
+                        if (answer <= 0) {
+                            // Если отрицательный, берём меньшее bVal
+                            const newC = Math.floor((a - 10) / b);
+                            const newBVal = b * newC;
+                            const newAnswer = a - newBVal;
+                            const expr = `${a} - ${newBVal} : ${newC}`;
+                            return { expr, answer: newAnswer };
+                        }
+                        const expr = `${a} - ${bVal} : ${c}`;
+                        return { expr, answer };
+                    }
+                },
+                // 3. Круглое - умножение/деление: 900 - 800 : 4
+                () => {
+                    const round1 = getRandomInt(2, 9) * 100; // 200-900
+                    const round2 = getRandomInt(1, round1 / 100) * 100; // 100-800, но не больше round1
+                    const divisor = getRandomInt(2, 10);
+                    // Убеждаемся, что round2 делится на divisor
+                    const adjustedDivisor = Math.min(divisor, round2 / 100);
+                    const dividend = round2;
+                    const answer = round1 - (dividend / adjustedDivisor);
+                    const expr = `${round1} - ${dividend} : ${adjustedDivisor}`;
+                    return { expr, answer };
+                },
+                // 4. Сложение с умножением: a + b × c
+                () => {
+                    const a = getRandomInt(10, 99);
+                    const b = getRandomInt(2, 10);
+                    const c = getRandomInt(2, 9);
+                    // Проверяем, что a + b*c <= 1000
+                    const bc = b * c;
+                    if (a + bc > 1000) {
+                        // Если превышает, уменьшаем b*c
+                        const maxBC = 1000 - a;
+                        const newC = Math.floor(maxBC / b);
+                        const answer = a + b * newC;
+                        const expr = `${a} + ${b} × ${newC}`;
+                        return { expr, answer };
+                    }
+                    const answer = a + bc;
+                    const expr = `${a} + ${b} × ${c}`;
+                    return { expr, answer };
+                },
+                // 5. Деление + сложение/вычитание: a : b + c, a : b - c
+                () => {
+                    const b = getRandomInt(2, 10);
+                    const multiplier = getRandomInt(2, 12);
+                    const a = b * multiplier; // чтобы делилось нацело
+                    const c = getRandomInt(10, 99);
+                    const isAddition = Math.random() > 0.5;
+                    const quotient = a / b;
+                    const answer = isAddition ? (quotient + c) : (quotient - c);
+                    // Проверяем, что ответ положительный
+                    if (answer <= 0) {
+                        // Если отрицательный, берём меньшее c
+                        const newC = getRandomInt(10, quotient - 1);
+                        const newAnswer = isAddition ? (quotient + newC) : (quotient - newC);
+                        const expr = `${a} : ${b} ${isAddition ? '+' : '-'} ${newC}`;
+                        return { expr, answer: newAnswer };
+                    }
+                    const expr = `${a} : ${b} ${isAddition ? '+' : '-'} ${c}`;
+                    return { expr, answer };
+                }
+            ];
+
+            const generator = getRandomElement(types);
+            const { expr, answer } = generator();
+
+            const html = `
+                <div class="compound-expression" style="margin: 4px 0; margin-bottom: 18px;">
+                    <div style="font-size: 15px;">${expr} =</div>
+                    <div class="answer-text" style="font-size: 14px;">${answer}</div>
+                </div>
+            `;
+            return { type: 'compound', html, answer };
+        }
+
+        // NEW: Устное умножение и деление
+        function generateMentalMath() {
+            // 50% умножение, 50% деление
+            const isMultiplication = Math.random() > 0.5;
+
+            let expr, answer;
+
+            if (isMultiplication) {
+                // Умножение: a × b, где b ∈ [2, 10], результат ≤ 1000
+                const a = getGrade3Number();
+                const b = safeMultiply(a, 10);
+                answer = a * b;
+                expr = `${a} × ${b}`;
+            } else {
+                // Деление: a : b, где b ∈ [2, 20], a кратно b
+                const b = getRandomInt(2, 20);
+                // Для трёхзначных круглых: берём круглое число и делим нацело
+                if (Math.random() < 0.4) {
+                    // Круглое число до 1000
+                    const round = getRandomInt(1, 10) * 100; // 100, 200, ..., 1000
+                    // Подбираем делитель так, чтобы результат был целым
+                    const maxDivisor = Math.min(10, round / 100); // Не больше 10 и не больше round/100
+                    const divisor = getRandomInt(2, maxDivisor);
+                    const dividend = round; // round делится на divisor
+                    answer = dividend / divisor;
+                    expr = `${dividend} : ${divisor}`;
+                } else {
+                    // Обычное двузначное число, делящееся нацело
+                    const multiplier = getRandomInt(2, 15);
+                    const a = b * multiplier;
+                    // Убеждаемся, что a не больше 1000
+                    if (a > 1000) {
+                        // Если получилось больше 1000, берём меньший множитель
+                        const newMultiplier = Math.floor(1000 / b);
+                        const newA = b * newMultiplier;
+                        answer = newMultiplier;
+                        expr = `${newA} : ${b}`;
+                    } else {
+                        answer = multiplier;
+                        expr = `${a} : ${b}`;
+                    }
+                }
+            }
+
+            const html = `
+                <div class="math-column">
+                    <div>${expr} =</div>
+                    <div class="answer-text">${answer}</div>
+                </div>
+            `;
+            return { type: 'mental_math', html, answer };
+        }
+
+        // E. Геометрия: фигуры из клеток + периметр/площадь
+        function generateGeometry() {
+            const shapes = [
+                // Исходные фигуры (координаты клеток)
+                [[0,0],[1,0],[0,1],[1,1],[2,1],[2,2]],
+                [[0,0],[1,0],[2,0],[1,1],[1,2]],
+                [[0,0],[0,1],[1,1],[2,1],[2,2],[3,2]],
+                [[0,0],[1,0],[0,1],[1,1]],                         // квадрат 2×2 (4 клетки)
+                [[0,0],[1,0],[2,0],[0,1],[2,1]],                   // П‑образная (5 клеток)
+                [[0,0],[1,0],[2,0],[2,1],[3,1],[4,1],[4,2]],       // змейка (7 клеток)
+                [[0,0],[1,0],[2,0],[3,0],[0,1],[1,1],[2,1],[3,1]]  // прямоугольник 4×2 (8 клеток)
+            ];
+            const cells = getRandomElement(shapes);
+            const area = cells.length;
+
+            // Вычисляем периметр
+            const set = new Set(cells.map(([x,y])=>`${x},${y}`));
+            let perimeter = 0;
+            for (const [x,y] of cells) {
+                [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy]) => {
+                    if (!set.has(`${x+dx},${y+dy}`)) perimeter++;
+                });
+            }
+
+            const askPerimeter = Math.random() > 0.5;
+            const answer = askPerimeter ? `${perimeter} см` : `${area} см²`;
+
+            const html = `
+                <div style="display: inline-flex; flex-direction: column; margin-right: 20px; align-items: center; gap: 10px;">
+                    ${geometrySvg(cells)}
+                    <div style="font-size: 14px;">${askPerimeter ? "Периметр" : "Площадь"}<span class="answer-text">${answer}</span></div>
+                </div>
+            `;
+            return { type: 'geometry', html, answer };
+        }
+
+        // Вспомогательная функция для отрисовки часов
+        function clockSvg(hour, minute, showHands, scale = 7/8) {
+            const size = 100 * scale;
+            const cx = 50 * scale, cy = 50 * scale, r = 40 * scale;
+            let marks = "";
+            for (let i = 1; i <= 12; i++) {
+                const ang = (Math.PI * 2 * i) / 12 - Math.PI / 2;
+                const x = cx + (r - 8 * scale) * Math.cos(ang);
+                const y = cy + (r - 8 * scale) * Math.sin(ang);
+                marks += `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="${12 * scale}">${i}</text>`;
+            }
+            let hands = "";
+            if (showHands) {
+                const minAng = (Math.PI * 2 * minute) / 60 - Math.PI / 2;
+                const hrAng = (Math.PI * 2 * ((hour % 12) + minute / 60)) / 12 - Math.PI / 2;
+                hands = `<line x1="${cx}" y1="${cy}" x2="${cx + 28 * scale * Math.cos(hrAng)}" y2="${cy + 28 * scale * Math.sin(hrAng)}" stroke="#111" stroke-width="${4 * scale}"/>` +
+                        `<line x1="${cx}" y1="${cy}" x2="${cx + 34 * scale * Math.cos(minAng)}" y2="${cy + 34 * scale * Math.sin(minAng)}" stroke="#111" stroke-width="${2 * scale}"/>`;
+            }
+            return `<svg width="${80 * scale}" height="${80 * scale}" viewBox="0 0 ${size} ${size}"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#111" stroke-width="${1.5 * scale}"/>${marks}${hands}<circle cx="${cx}" cy="${cy}" r="${3 * scale}" fill="#111"/></svg>`;
+        }
+
+        // I. Время: чтение часов
+        function generateTime() {
+            const hour = getRandomInt(1, 12);
+            const minute = getRandomElement([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]);
+            const askRead = Math.random() > 0.45;
+            const answer = `${pad2(hour)}:${pad2(minute)}`;
+
+            if (askRead) {
+                // Показать часы, спросить время
+                const html = `
+                    <div style="display: inline-flex; flex-direction: column; align-items: center; gap: 4px;">
+                        ${clockSvg(hour, minute, true)}
+                        <div style="font-size: 12px;">__ : __</div>
+                    </div>
+                `;
+                return { type: 'time', html, answer };
+            }
+            // Показать время, нарисовать пустые часы
+            const html = `
+                <div style="display: inline-flex; flex-direction: column; align-items: center; gap: 4px;">
+                    ${clockSvg(hour, minute, false)}
+                    <div style="font-size: 12px;">${answer}</div>
+                </div>
+            `;
+            return { type: 'time', html, answer };
+        }
+
+        // --- Конфигурация генераторов ---
+        const generatorConfig = [
+            { id: 'gen_column_math', func: generateColumnMath, weight: 2 }, // weight - сколько раз добавлять в массив
+            { id: 'gen_comparison', func: generateComparison, weight: 1 },
+            { id: 'gen_equation', func: generateEquation, weight: 1 },
+            { id: 'gen_word_problem', func: generateWordProblem, weight: 1 },
+            { id: 'gen_fraction', func: generateFraction, weight: 1 },
+            { id: 'gen_compound', func: generateCompoundExpression, weight: 1 },
+            { id: 'gen_mental_math', func: generateMentalMath, weight: 1 },
+            { id: 'gen_geometry', func: generateGeometry, weight: 1 },
+            { id: 'gen_time', func: generateTime, weight: 1 }
+        ];
+
+        // Построение массива доступных генераторов на основе выбранных флажков
+        function getEnabledGenerators() {
+            const generators = [];
+            for (const config of generatorConfig) {
+                const checkbox = document.getElementById(config.id);
+                if (checkbox && checkbox.checked) {
+                    // Добавляем генератор weight раз для контроля вероятности
+                    for (let i = 0; i < config.weight; i++) {
+                        generators.push(config.func);
+                    }
+                }
+            }
+            return generators.length > 0 ? generators : [generateColumnMath]; // Fallback если ничего не выбрано
+        }
+
+        // Глобальная переменная для хранения текущего состояния (для экспорта)
+        let currentWorksheetData = [];
+
+        // --- 3. ГЛАВНАЯ ФУНКЦИЯ РЕНДЕРИНГА ---
+        function renderWorksheet() {
+            const grid = document.getElementById('grid');
+            grid.innerHTML = ''; // Очищаем сетку
+            currentWorksheetData = [];
+
+            // Получаем активные генераторы из флажков
+            const taskGenerators = getEnabledGenerators();
+
+            // Получаем количество примеров из селектора
+            const examplesCount = parseInt(document.getElementById('examplesCount').value) || 2;
+
+            const days = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+
+            // Проходим циклом по дням недели
+            days.forEach((day, dayIndex) => {
+                // Создаем строку для дня
+                const row = document.createElement('div');
+                row.className = 'day-row';
+
+                // Добавляем заголовок дня
+                const label = document.createElement('div');
+                label.className = 'day-label';
+                label.textContent = day;
+                row.appendChild(label);
+
+                const dayData = { day: day, tasks: [] };
+
+                // Генерируем 3 задания для текущего дня
+                for (let i = 1; i <= 3; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'task-cell';
+
+                    // Номер задания
+                    const num = document.createElement('div');
+                    num.className = 'task-number';
+                    num.textContent = i;
+                    cell.appendChild(num);
+
+                    // Выбираем случайный генератор для типа задания
+                    const generator = getRandomElement(taskGenerators);
+                    // Для первой колонки используем столбики, если они включены
+                    const columnMathEnabled = document.getElementById('gen_column_math').checked;
+                    const taskGenerator = (i === 1 && columnMathEnabled) ? generateColumnMath : generator;
+
+                    // Проверяем, является ли это визуальной задачей
+                    const isVisualTask = taskGenerator === generateGeometry || taskGenerator === generateTime || taskGenerator === generateFraction;
+
+                    // Для визуальных задач ограничиваем количество до 2
+                    const count = isVisualTask ? Math.min(examplesCount, 2) : examplesCount;
+
+                    if (isVisualTask) {
+                        // Создаем контейнер для горизонтального расположения
+                        const container = document.createElement('div');
+                        container.className = 'visual-tasks-container';
+                        for (let j = 0; j < count; j++) {
+                            const task = taskGenerator();
+                            const wrapper = document.createElement('div');
+                            wrapper.innerHTML = task.html;
+                            container.appendChild(wrapper);
+                            dayData.tasks.push(task);
+                        }
+                        cell.appendChild(container);
+                    } else {
+                        // Генерируем указанное количество примеров
+                        for (let j = 0; j < count; j++) {
+                            const task = taskGenerator();
+                            cell.innerHTML += task.html;
+                            dayData.tasks.push(task);
+                        }
+                    }
+
+                    row.appendChild(cell);
+                }
+
+                grid.appendChild(row);
+                currentWorksheetData.push(dayData);
+            });
+
+            // Сбрасываем показ ответов при новой генерации
+            document.body.classList.remove('show-answers');
+            document.getElementById('btnAnswers').textContent = 'Показать ответы';
+        }
+
+        // --- 4. УПРАВЛЕНИЕ ИНТЕРФЕЙСОМ ---
+        
+        // Переключатель отображения ответов
+        function toggleAnswers() {
+            const body = document.body;
+            body.classList.toggle('show-answers');
+            const btn = document.getElementById('btnAnswers');
+            if (body.classList.contains('show-answers')) {
+                btn.textContent = 'Скрыть ответы';
+                btn.classList.add('btn-primary');
+            } else {
+                btn.textContent = 'Показать ответы';
+                btn.classList.remove('btn-primary');
+            }
+        }
+
+        // Экспорт данных в JSON файл
+        function exportJSON() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentWorksheetData, null, 2));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "worksheet.json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        // Инициализация при загрузке страницы
+        window.onload = renderWorksheet;
+
+    </script>
+</body>
+</html>
